@@ -5,6 +5,7 @@
 import configparser
 import ctypes
 import json
+import os
 import socket
 import threading
 
@@ -30,8 +31,8 @@ class Client:
         self.souris = mouse.Controller()
         self.clavier = keyboard.Controller()
         self.listeners = []
-        print(f"SourisHop client v7, ecran {self.cw}x{self.ch}, port {self.port}")
-        print("F12 (sur n'importe quel clavier) ou bord gauche pour rendre la main.")
+        print(f"SourisHop client v8, ecran {self.cw}x{self.ch}, port {self.port}")
+        print("F12 ou bord gauche pour rendre la main. F9 pour arreter le client.")
 
     # ---------- evenements locaux (echap) ----------
 
@@ -53,6 +54,11 @@ class Client:
             self.echapper()
 
     def touche_locale(self, cle, *reste):
+        # F9 = arret du client, fiable depuis les deux claviers
+        # (un Ctrl+C rejoue n'est pas honore par les consoles Windows)
+        if self.controle and cle == keyboard.Key.f9:
+            print("F9 : arret du client.")
+            os._exit(0)
         # F12 rend la main, meme quand il vient du clavier du serveur (rejoue)
         if self.controle and cle == keyboard.Key.f12:
             self.echapper()

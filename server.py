@@ -4,6 +4,7 @@
 import configparser
 import ctypes
 import json
+import os
 import queue
 import socket
 import sys
@@ -13,7 +14,7 @@ import time
 from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
-VERSION = "v7"
+VERSION = "v8"
 
 def securiser(fonction):
     """Enveloppe un callback pynput : aucune exception ne tue le listener en silence."""
@@ -209,6 +210,10 @@ class Serveur:
             self.envoyer({"t": "sc", "dx": dx, "dy": dy})
 
     def touche_presse(self, cle, *reste):
+        # F9 = arret du serveur, fiable y compris pendant le partage
+        if cle == keyboard.Key.f9:
+            print("F9 : arret du serveur.")
+            os._exit(0)
         if not self.partage:
             return
         if cle in (keyboard.Key.ctrl_l, keyboard.Key.ctrl, keyboard.Key.ctrl_r):
