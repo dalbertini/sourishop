@@ -140,16 +140,24 @@ class Client:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind(("0.0.0.0", self.port))
         srv.listen(1)
+        srv.settimeout(0.5)  # sans cela, Ctrl+C ne peut pas interrompre accept()
         print("En attente du serveur...")
         while True:
-            conn, addr = srv.accept()
+            try:
+                conn, addr = srv.accept()
+            except socket.timeout:
+                continue
+            conn.settimeout(0.5)  # idem pour recv : Ctrl+C repond en moins de 0,5 s
             print(f"Serveur connecte : {addr[0]}")
             self.sock_conn = conn
             self.envoyer({"t": "hello", "w": self.cw, "h": self.ch})
             tampon = b""
             try:
                 while True:
-                    data = conn.recv(4096)
+                    try:
+                        data = conn.recv(4096)
+                    except socket.timeout:
+                        continue
                     if not data:
                         break
                     tampon += data
