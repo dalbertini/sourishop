@@ -13,7 +13,7 @@ import time
 from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
-VERSION = "v4"
+VERSION = "v5"
 
 def securiser(fonction):
     """Enveloppe un callback pynput : aucune exception ne tue le listener en silence."""
@@ -134,8 +134,7 @@ class Serveur:
             print("!! impossible d'entrer en partage : client non connecte")
             return
         self.partage = True
-        self.dernier = self.ancre
-        self.deplacer(self.ancre, maj_dernier=False)
+        self.dernier = None
         self.ecouter_clavier(suppress=True)         # les touches partent chez le client
         self.envoyer({"t": "go"})
         print("-> controle du client")
@@ -175,11 +174,10 @@ class Serveur:
             return  # nos propres deplacements ne comptent pas comme mouvement
         if self.partage:
             if self.dernier is None:
-                self.dernier = self.ancre
+                self.dernier = (x, y)
+                return
             dx, dy = x - self.dernier[0], y - self.dernier[1]
-            # re-epingle systematiquement : le curseur local ne bouge pas,
-            # la souris pilote uniquement le PC client
-            self.deplacer(self.ancre, maj_dernier=True)
+            self.dernier = (x, y)
             if dx or dy:
                 kx = self.cw / self.sw if self.cw else 1.0
                 ky = self.ch / self.sh if self.ch else 1.0
