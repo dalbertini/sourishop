@@ -73,7 +73,7 @@ class Client:
             self.injectant = False
         elif t == "sc":
             self.injectant = True
-            self.souris.scroll(msg["dx"], msg["dy")
+            self.souris.scroll(msg["dx"], msg["dy"])
             self.injectant = False
         elif t == "k":
             cle = self.decode_cle(msg["k"])
