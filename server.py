@@ -12,6 +12,16 @@ from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
 
+
+def securiser(fonction):
+    """Enveloppe un callback pynput : aucune exception tue le listener en silence."""
+    def interne(*args, **kwargs):
+        try:
+            return fonction(*args, **kwargs)
+        except Exception as e:  # on affiche mais on laisse le listener vivre
+            print(f"!! erreur dans {fonction.__name__} : {e!r}")
+    return interne
+
 class Serveur:
     def __init__(self):
         cfg = configparser.ConfigParser()
@@ -92,6 +102,7 @@ class Serveur:
 
     def entrer_partage(self, y):
         if self.sock is None:
+            print("!! impossible d'entrer en partage : client non connecte")
             return
         self.partage = True
         self.dernier = (self.sw - BORD, y)
@@ -115,7 +126,8 @@ class Serveur:
         if self.clavier_actif is not None:
             self.clavier_actif.stop()
         self.clavier_actif = keyboard.Listener(
-            on_press=self.touche_presse, on_release=self.touche_relachee,
+            on_press=securiser(self.touche_presse),
+            on_release=securiser(self.touche_relachee),
             suppress=suppress)
         self.clavier_actif.start()
 
@@ -177,9 +189,9 @@ class Serveur:
 
 def main():
     srv = Serveur()
-    with mouse.Listener(on_move=srv.souris_move,
-                        on_click=srv.souris_click,
-                        on_scroll=srv.souris_scroll):
+    with mouse.Listener(on_move=securiser(srv.souris_move),
+                        on_click=securiser(srv.souris_click),
+                        on_scroll=securiser(srv.souris_scroll)):
         srv.connecter()
         srv.ecouter_clavier(suppress=False)
         try:
