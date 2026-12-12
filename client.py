@@ -5,6 +5,7 @@
 import configparser
 import ctypes
 import json
+import os
 import socket
 import threading
 
@@ -31,7 +32,16 @@ class Client:
         self.clavier = keyboard.Controller()
         self.listeners = []
         print(f"SourisHop client, ecran {self.cw}x{self.ch}, port {self.port}")
-        print("F12 ou bord gauche de l'ecran pour rendre la main. Ctrl+C pour quitter.")
+        print("F11 pour quitter. F12 ou bord gauche pour rendre la main.")
+
+        # Touche de sortie permanente : sous Windows, Ctrl+C est souvent avale
+        # par les threads des listeners pynput, on propose donc F11.
+        def touche_sortie(cle, *reste):
+            if cle == keyboard.Key.f11:
+                print("F11 : arret du client.")
+                os._exit(0)
+        self.listener_sortie = keyboard.Listener(on_press=touche_sortie)
+        self.listener_sortie.start()
 
     # ---------- evenements locaux (echap) ----------
 
@@ -75,7 +85,7 @@ class Client:
             self.injectant = False
         elif t == "sc":
             self.injectant = True
-            self.souris.scroll(msg["dx"], msg["dy")
+            self.souris.scroll(msg["dx"], msg["dy"])
             self.injectant = False
         elif t == "k":
             cle = self.decode_cle(msg["k"])
