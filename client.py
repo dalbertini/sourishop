@@ -45,12 +45,16 @@ class Client:
         self.envoyer({"t": "back"})
         print("<- main rendue au serveur")
 
-    def souris_locale(self, x, y):
-        if self.controle and not self.injectant and x <= BORD:
+    def souris_locale(self, x, y, *reste):
+        # pynput ajoute un argument final 'injected' (True si l'evenement
+        # vient d'un programme) : nos propres rejouements ne declenchent pas l'echap
+        injecte = bool(reste) and reste[0]
+        if self.controle and not injecte and not self.injectant and x <= BORD:
             self.echapper()
 
-    def touche_locale(self, cle):
-        if self.controle and not self.injectant and cle == keyboard.Key.f12:
+    def touche_locale(self, cle, *reste):
+        injecte = bool(reste) and reste[0]
+        if self.controle and not injecte and not self.injectant and cle == keyboard.Key.f12:
             self.echapper()
             return False  # F12 n'est pas transmis plus loin
 

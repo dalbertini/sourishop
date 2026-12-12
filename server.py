@@ -12,9 +12,8 @@ from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
 
-
 def securiser(fonction):
-    """Enveloppe un callback pynput : aucune exception tue le listener en silence."""
+    """Enveloppe un callback pynput : aucune exception ne tue le listener en silence."""
     def interne(*args, **kwargs):
         try:
             return fonction(*args, **kwargs)
@@ -132,8 +131,13 @@ class Serveur:
         self.clavier_actif.start()
 
     # ---------- evenements locaux ----------
+    # NB : pynput passe un argument final 'injected' (True si l'evenement
+    # vient d'un programme, pas du materiel). On le capte via *reste.
 
-    def souris_move(self, x, y):
+    def souris_move(self, x, y, *reste):
+        injecte = bool(reste) and reste[0]
+        if injecte:
+            return  # notre propre epingle ne compte pas comme mouvement
         if self.partage:
             if self.dernier is None:
                 self.dernier = (x, y)
@@ -164,19 +168,19 @@ class Serveur:
             except OSError:
                 pass
 
-    def souris_click(self, x, y, button, pressed):
+    def souris_click(self, x, y, button, pressed, *reste):
         if self.partage:
             self.envoyer({"t": "cl", "b": button.name, "p": pressed})
 
-    def souris_scroll(self, x, y, dx, dy):
+    def souris_scroll(self, x, y, dx, dy, *reste):
         if self.partage:
             self.envoyer({"t": "sc", "dx": dx, "dy": dy})
 
-    def touche_presse(self, cle):
+    def touche_presse(self, cle, *reste):
         if self.partage:
             self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "p"})
 
-    def touche_relachee(self, cle):
+    def touche_relachee(self, cle, *reste):
         if self.partage:
             self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "r"})
 
