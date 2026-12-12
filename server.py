@@ -13,7 +13,7 @@ import time
 from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
-VERSION = "v5"
+VERSION = "v6"
 
 def securiser(fonction):
     """Enveloppe un callback pynput : aucune exception ne tue le listener en silence."""
@@ -134,7 +134,7 @@ class Serveur:
             print("!! impossible d'entrer en partage : client non connecte")
             return
         self.partage = True
-        self.dernier = None
+        ctypes.windll.user32.SetCursorPos(self.ancre[0], self.ancre[1])
         self.ecouter_clavier(suppress=True)         # les touches partent chez le client
         self.envoyer({"t": "go"})
         print("-> controle du client")
@@ -146,8 +146,7 @@ class Serveur:
         self.envoyer({"t": "stop"})
         self.ecouter_clavier(suppress=False)
         # curseur un peu a l'interieur de l'ecran pour ne pas re-declencher le bord
-        y = self.sh // 2
-        self.deplacer((self.sw - BORD - 12, y))
+        ctypes.windll.user32.SetCursorPos(self.sw - BORD - 12, self.sh // 2)
         print("<- retour sur le serveur")
 
     def ecouter_clavier(self, suppress):
@@ -173,11 +172,11 @@ class Serveur:
         if injecte:
             return  # nos propres deplacements ne comptent pas comme mouvement
         if self.partage:
-            if self.dernier is None:
-                self.dernier = (x, y)
-                return
-            dx, dy = x - self.dernier[0], y - self.dernier[1]
-            self.dernier = (x, y)
+            # mode relatif : delta par rapport a l'ancre, puis recentrage
+            # immediat du curseur via SetCursorPos (l'API Windows directement,
+            # jamais via pynput Controller qui est interdit dans un callback)
+            dx, dy = x - self.ancre[0], y - self.ancre[1]
+            ctypes.windll.user32.SetCursorPos(self.ancre[0], self.ancre[1])
             if dx or dy:
                 kx = self.cw / self.sw if self.cw else 1.0
                 ky = self.ch / self.sh if self.ch else 1.0
