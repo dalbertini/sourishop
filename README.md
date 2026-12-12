@@ -1,5 +1,14 @@
 # SourisHop 🖱️
 
+# ⚠️ CE PROJET NE MARCHE PAS — EN PAUSE ⚠️
+
+> **Ce projet n'est pas fonctionnel et n'est plus maintenu.**
+> La connexion TCP, le clavier distant et les clics fonctionnent, mais le partage du curseur n'a jamais pu être stabilisé (curseurs en parallèle ou mouvements chaotiques). Pour un usage réel, tournez-vous vers [Deskflow](https://github.com/deskflow/deskflow).
+
+Le code est conservé à titre d'expérimentation personnelle.
+
+---
+
 Partagez **une seule souris et un seul clavier** entre deux PC Windows reliés en réseau filaire. Quand le curseur touche le bord droit de l'écran, il saute sur l'écran de l'autre PC. Ramenez-le au bord gauche (ou appuyez sur `F12`) pour reprendre la main.
 
 Le KVM logiciel minimaliste : zéro grille d'écrans, zéro TLS, zéro "screen name". Une IP dans `config.ini`, et c'est tout.
