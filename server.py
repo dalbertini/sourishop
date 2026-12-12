@@ -93,6 +93,7 @@ class Serveur:
                 print("Client introuvable, nouvel essai dans 3 s...")
                 threading.Event().wait(3)
                 continue
+            s.settimeout(None)  # le timeout de 3 s etait pour la connexion seulement
             self.sock = s
             threading.Thread(target=self.recevoir, daemon=True).start()
             print("Connexion etablie avec le client.")
@@ -163,6 +164,7 @@ class Serveur:
             print("Pas de connexion, tentative...")
             try:
                 s = socket.create_connection((self.ip_client, self.port), timeout=1)
+                s.settimeout(None)  # idem : sans cela, recv() echoue au bout d'1 s
                 self.sock = s
                 threading.Thread(target=self.recevoir, daemon=True).start()
             except OSError:
