@@ -41,7 +41,9 @@ class Client:
             if not self.controle:
                 return
             self.controle = False
-            self.arreter_listeners()
+        # arret des listeners dans un thread separe : pynput se bloque si on
+        # stoppe un listener depuis son propre callback (cas du F12)
+        threading.Thread(target=self.arreter_listeners).start()
         self.envoyer({"t": "back"})
         print("<- main rendue au serveur")
 

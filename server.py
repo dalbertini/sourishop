@@ -7,6 +7,7 @@ import json
 import socket
 import sys
 import threading
+import time
 
 from pynput import mouse, keyboard
 
@@ -38,6 +39,7 @@ class Serveur:
         self.dernier = None           # derniere position locale de la souris
         self.cw = self.ch = None      # taille de l'ecran du client
         self.clavier_actif = None     # listener clavier courant
+        self.dernier_ctrl = None       # horodatage du dernier Ctrl gauche (double-Ctrl = retour)
 
         self.souris = mouse.Controller()
         self.clavier = keyboard.Controller()
@@ -123,6 +125,11 @@ class Serveur:
         print("<- retour sur le serveur")
 
     def ecouter_clavier(self, suppress):
+        # dans un thread separe : pynput se bloque si on stoppe un listener
+        # depuis son propre callback (F12/double-Ctrl)
+        threading.Thread(target=self._swap_clavier, args=(suppress,)).start()
+
+    def _swap_clavier(self, suppress):
         if self.clavier_actif is not None:
             self.clavier_actif.stop()
         self.clavier_actif = keyboard.Listener(
@@ -180,8 +187,17 @@ class Serveur:
             self.envoyer({"t": "sc", "dx": dx, "dy": dy})
 
     def touche_presse(self, cle, *reste):
-        if self.partage:
-            self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "p"})
+        if not self.partage:
+            return
+        if cle == keyboard.Key.ctrl_l:
+            maintenant = time.monotonic()
+            if (self.dernier_ctrl is not None
+                    and maintenant - self.dernier_ctrl < 0.35):
+                self.dernier_ctrl = None
+                self.quitter_partage()   # double-Ctrl : retour maison, reseau ou pas
+                return
+            self.dernier_ctrl = maintenant
+        self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "p"})
 
     def touche_relachee(self, cle, *reste):
         if self.partage:
