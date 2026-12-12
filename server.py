@@ -13,7 +13,7 @@ import time
 from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
-VERSION = "v6"
+VERSION = "v7"
 
 def securiser(fonction):
     """Enveloppe un callback pynput : aucune exception ne tue le listener en silence."""

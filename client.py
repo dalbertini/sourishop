@@ -30,7 +30,7 @@ class Client:
         self.souris = mouse.Controller()
         self.clavier = keyboard.Controller()
         self.listeners = []
-        print(f"SourisHop client v6, ecran {self.cw}x{self.ch}, port {self.port}")
+        print(f"SourisHop client v7, ecran {self.cw}x{self.ch}, port {self.port}")
         print("F12 (sur n'importe quel clavier) ou bord gauche pour rendre la main.")
 
     # ---------- evenements locaux (echap) ----------
@@ -108,8 +108,9 @@ class Client:
     def demarrer_listeners(self):
         self.listeners = [
             mouse.Listener(on_move=self.souris_locale),
-            # suppress=True : F12 n'atteint ni la console ni les applis du client
-            keyboard.Listener(on_press=self.touche_locale, suppress=True),
+            # suppress=False : le clavier du client reste utilisable en permanence
+            # (Ctrl+C dans sa console marche meme pendant le partage)
+            keyboard.Listener(on_press=self.touche_locale, suppress=False),
         ]
         for l in self.listeners:
             l.start()
