@@ -30,7 +30,7 @@ class Client:
         self.souris = mouse.Controller()
         self.clavier = keyboard.Controller()
         self.listeners = []
-        print(f"SourisHop client, ecran {self.cw}x{self.ch}, port {self.port}")
+        print(f"SourisHop client v3, ecran {self.cw}x{self.ch}, port {self.port}")
         print("F12 (sur n'importe quel clavier) ou bord gauche pour rendre la main.")
 
     # ---------- evenements locaux (echap) ----------

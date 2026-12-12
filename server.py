@@ -43,7 +43,7 @@ class Serveur:
 
         self.souris = mouse.Controller()
         self.clavier = keyboard.Controller()
-        print(f"SourisHop serveur -> {self.ip_client}:{self.port}")
+        print(f"SourisHop serveur v3 -> {self.ip_client}:{self.port}")
         print(f"Ecran local : {self.sw}x{self.sh}. Ctrl+C pour quitter.")
 
     # ---------- reseau ----------
@@ -189,14 +189,16 @@ class Serveur:
     def touche_presse(self, cle, *reste):
         if not self.partage:
             return
-        if cle == keyboard.Key.ctrl_l:
+        if cle in (keyboard.Key.ctrl_l, keyboard.Key.ctrl, keyboard.Key.ctrl_r):
             maintenant = time.monotonic()
             if (self.dernier_ctrl is not None
                     and maintenant - self.dernier_ctrl < 0.35):
                 self.dernier_ctrl = None
+                print("(ctrl x2)")
                 self.quitter_partage()   # double-Ctrl : retour maison, reseau ou pas
                 return
             self.dernier_ctrl = maintenant
+            print("(ctrl...)")   # repere : le mecanisme a vu le premier Ctrl
         self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "p"})
 
     def touche_relachee(self, cle, *reste):
