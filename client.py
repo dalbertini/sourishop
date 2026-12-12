@@ -12,6 +12,7 @@ from pynput import mouse, keyboard
 
 BORD = 4
 
+
 class Client:
     def __init__(self):
         cfg = configparser.ConfigParser()
@@ -70,7 +71,7 @@ class Client:
             self.injectant = False
         elif t == "sc":
             self.injectant = True
-            self.souris.scroll(msg["dx"], msg["dy"])
+            self.souris.scroll(msg["dx"], msg["dy")
             self.injectant = False
         elif t == "k":
             cle = self.decode_cle(msg["k"])
@@ -152,7 +153,19 @@ class Client:
                 self.arreter_listeners()
 
 def main():
-    Client().servir()
+    client = Client()
+    try:
+        client.servir()
+    except KeyboardInterrupt:
+        with client.verrou:
+            client.controle = False
+            client.arreter_listeners()
+        if client.sock_conn is not None:
+            try:
+                client.sock_conn.close()
+            except OSError:
+                pass
+        print("\nSourisHop client arrete.")
 
 
 if __name__ == "__main__":
