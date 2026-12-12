@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+# SourisHop - serveur : le PC qui possede la souris et le clavier.
+# Quand le curseur touche le bord droit de l'ecran, le controle passe au PC client.
+import configparser
+import ctypes
+import json
+import socket
+import sys
+import threading
+
+from pynput import mouse, keyboard
+
+BORD = 4  # largeur en px de la "zone de bord"
+
+class Serveur:
+    def __init__(self):
+        cfg = configparser.ConfigParser()
+        cfg.read("config.ini", encoding="utf-8")
+        self.ip_client = cfg.get("server", "client_ip", fallback="192.168.1.50")
+        self.port = cfg.getint("common", "port", fallback=51234)
+
+        user32 = ctypes.windll.user32
+        self.sw = user32.GetSystemMetrics(0)   # largeur ecran local
+        self.sh = user32.GetSystemMetrics(1)
+
+        self.partage = False          # True = on controle le PC client
+        self.sock = None
+        self.verrou = threading.Lock()
+        self.dernier = None           # derniere position locale de la souris
+        self.cw = self.ch = None      # taille de l'ecran du client
+        self.clavier_actif = None     # listener clavier courant
+
+        self.souris = mouse.Controller()
+        self.clavier = keyboard.Controller()
+        print(f"SourisHop serveur -> {self.ip_client}:{self.port}")
+        print(f"Ecran local : {self.sw}x{self.sh}. Ctrl+C pour quitter.")
+
+    # ---------- reseau ----------
+
+    def envoyer(self, obj):
+        with self.verrou:
+            if self.sock is None:
+                return
+            try:
+                self.sock.sendall((json.dumps(obj) + "\n").encode("utf-8"))
+            except OSError:
+                self.sock = None
+                self.quitter_partage()
+
+    def recevoir(self):
+        """Thread de reception : hello (taille client) et back (retour de main)."""
+        tampon = b""
+        while True:
+            if self.sock is None:
+                return
+            try:
+                data = self.sock.recv(4096)
+            except OSError:
+                self.sock = None
+                self.quitter_partage()
+                return
+            if not data:
+                self.sock = None
+                self.quitter_partage()
+                return
+            tampon += data
+            while b"\n" in tampon:
+                ligne, tampon = tampon.split(b"\n", 1)
+                self.traiter(json.loads(ligne.decode("utf-8")))
+
+    def traiter(self, msg):
+        t = msg.get("t")
+        if t == "hello":
+            self.cw, self.ch = msg["w"], msg["h"]
+            print(f"Client connecte, ecran {self.cw}x{self.ch}")
+        elif t == "back":
+            self.quitter_partage()
+
+    def connecter(self):
+        while self.sock is None:
+            try:
+                s = socket.create_connection((self.ip_client, self.port), timeout=3)
+            except OSError:
+                print("Client introuvable, nouvel essai dans 3 s...")
+                threading.Event().wait(3)
+                continue
+            self.sock = s
+            threading.Thread(target=self.recevoir, daemon=True).start()
+            print("Connexion etablie avec le client.")
+
+    # ---------- partage ----------
+
+    def entrer_partage(self, y):
+        if self.sock is None:
+            return
+        self.partage = True
+        self.dernier = (self.sw - BORD, y)
+        self.souris.position = (self.sw - BORD, y)   # on epingle le curseur au bord
+        self.ecouter_clavier(suppress=True)         # les touches partent chez le client
+        self.envoyer({"t": "go"})
+        print("-> controle du client")
+
+    def quitter_partage(self):
+        if not self.partage:
+            return
+        self.partage = False
+        self.envoyer({"t": "stop"})
+        self.ecouter_clavier(suppress=False)
+        # on rend le curseur un peu a l'interieur de l'ecran pour ne pas re-declencher
+        y = self.dernier[1] if self.dernier else self.sh // 2
+        self.souris.position = (self.sw - BORD - 12, y)
+        print("<- retour sur le serveur")
+
+    def ecouter_clavier(self, suppress):
+        if self.clavier_actif is not None:
+            self.clavier_actif.stop()
+        self.clavier_actif = keyboard.Listener(
+            on_press=self.touche_presse, on_release=self.touche_relachee,
+            suppress=suppress)
+        self.clavier_actif.start()
+
+    # ---------- evenements locaux ----------
+
+    def souris_move(self, x, y):
+        if self.partage:
+            if self.dernier is None:
+                self.dernier = (x, y)
+                return
+            dx, dy = x - self.dernier[0], y - self.dernier[1]
+            self.dernier = (x, y)
+            if x >= self.sw - BORD:      # on garde le curseur plaque au bord
+                self.souris.position = (self.sw - BORD, y)
+            if dx or dy:
+                kx = self.cw / self.sw if self.cw else 1.0
+                ky = self.ch / self.sh if self.ch else 1.0
+                self.envoyer({"t": "mv", "dx": round(dx * kx), "dy": round(dy * ky)})
+        else:
+            # declenchement : bord droit atteint en allant vers la droite
+            if (x >= self.sw - 1 and self.dernier is not None
+                    and x > self.dernier[0]):
+                self.connecter_si_besoin()
+                self.entrer_partage(y)
+            self.dernier = (x, y)
+
+    def connecter_si_besoin(self):
+        if self.sock is None:
+            print("Pas de connexion, tentative...")
+            try:
+                s = socket.create_connection((self.ip_client, self.port), timeout=1)
+                self.sock = s
+                threading.Thread(target=self.recevoir, daemon=True).start()
+            except OSError:
+                pass
+
+    def souris_click(self, x, y, button, pressed):
+        if self.partage:
+            self.envoyer({"t": "cl", "b": button.name, "p": pressed})
+
+    def souris_scroll(self, x, y, dx, dy):
+        if self.partage:
+            self.envoyer({"t": "sc", "dx": dx, "dy": dy})
+
+    def touche_presse(self, cle):
+        if self.partage:
+            self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "p"})
+
+    def touche_relachee(self, cle):
+        if self.partage:
+            self.envoyer({"t": "k", "k": self.cle_txt(cle), "s": "r"})
+
+    @staticmethod
+    def cle_txt(cle):
+        try:
+            return "c:" + cle.char
+        except AttributeError:
+            return "n:" + (cle.name or "?")
+
+def main():
+    srv = Serveur()
+    with mouse.Listener(on_move=srv.souris_move,
+                        on_click=srv.souris_click,
+                        on_scroll=srv.souris_scroll):
+        srv.connecter()
+        srv.ecouter_clavier(suppress=False)
+        try:
+            while True:
+                threading.Event().wait(1)
+        except KeyboardInterrupt:
+            print("\nSourisHop serveur arrete.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
