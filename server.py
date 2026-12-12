@@ -145,8 +145,9 @@ class Serveur:
                 return
             dx, dy = x - self.dernier[0], y - self.dernier[1]
             self.dernier = (x, y)
-            if x >= self.sw - BORD:      # on garde le curseur plaque au bord
-                self.souris.position = (self.sw - BORD, y)
+            # on re-epingle systematiquement : le curseur local glisse
+            # verticalement au bord mais ne peut plus revenir dans l'ecran
+            self.souris.position = (self.sw - BORD, y)
             if dx or dy:
                 kx = self.cw / self.sw if self.cw else 1.0
                 ky = self.ch / self.sh if self.ch else 1.0

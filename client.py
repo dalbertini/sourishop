@@ -5,7 +5,6 @@
 import configparser
 import ctypes
 import json
-import os
 import socket
 import threading
 
@@ -32,16 +31,7 @@ class Client:
         self.clavier = keyboard.Controller()
         self.listeners = []
         print(f"SourisHop client, ecran {self.cw}x{self.ch}, port {self.port}")
-        print("F11 pour quitter. F12 ou bord gauche pour rendre la main.")
-
-        # Touche de sortie permanente : sous Windows, Ctrl+C est souvent avale
-        # par les threads des listeners pynput, on propose donc F11.
-        def touche_sortie(cle, *reste):
-            if cle == keyboard.Key.f11:
-                print("F11 : arret du client.")
-                os._exit(0)
-        self.listener_sortie = keyboard.Listener(on_press=touche_sortie)
-        self.listener_sortie.start()
+        print("F12 (sur n'importe quel clavier) ou bord gauche pour rendre la main.")
 
     # ---------- evenements locaux (echap) ----------
 
@@ -56,17 +46,15 @@ class Client:
         print("<- main rendue au serveur")
 
     def souris_locale(self, x, y, *reste):
-        # pynput ajoute un argument final 'injected' (True si l'evenement
-        # vient d'un programme) : nos propres rejouements ne declenchent pas l'echap
-        injecte = bool(reste) and reste[0]
-        if self.controle and not injecte and not self.injectant and x <= BORD:
+        # le bord gauche rend la main, que l'evenement soit rejoue ou physique
+        if self.controle and not self.injectant and x <= BORD:
             self.echapper()
 
     def touche_locale(self, cle, *reste):
-        injecte = bool(reste) and reste[0]
-        if self.controle and not injecte and not self.injectant and cle == keyboard.Key.f12:
+        # F12 rend la main, meme quand il vient du clavier du serveur (rejoue)
+        if self.controle and cle == keyboard.Key.f12:
             self.echapper()
-            return False  # F12 n'est pas transmis plus loin
+            return False  # F12 intercepte : ni console ni appli ne le voit
 
     # ---------- rejouer les evenements du serveur ----------
 
@@ -85,7 +73,7 @@ class Client:
             self.injectant = False
         elif t == "sc":
             self.injectant = True
-            self.souris.scroll(msg["dx"], msg["dy"])
+            self.souris.scroll(msg["dx"], msg["dy")
             self.injectant = False
         elif t == "k":
             cle = self.decode_cle(msg["k"])
@@ -118,7 +106,8 @@ class Client:
     def demarrer_listeners(self):
         self.listeners = [
             mouse.Listener(on_move=self.souris_locale),
-            keyboard.Listener(on_press=self.touche_locale, suppress=False),
+            # suppress=True : F12 n'atteint ni la console ni les applis du client
+            keyboard.Listener(on_press=self.touche_locale, suppress=True),
         ]
         for l in self.listeners:
             l.start()
