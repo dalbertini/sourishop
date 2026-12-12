@@ -4,6 +4,7 @@
 import configparser
 import ctypes
 import json
+import queue
 import socket
 import sys
 import threading
@@ -12,6 +13,7 @@ import time
 from pynput import mouse, keyboard
 
 BORD = 4  # largeur en px de la "zone de bord"
+VERSION = "v4"
 
 def securiser(fonction):
     """Enveloppe un callback pynput : aucune exception ne tue le listener en silence."""
@@ -21,6 +23,7 @@ def securiser(fonction):
         except Exception as e:  # on affiche mais on laisse le listener vivre
             print(f"!! erreur dans {fonction.__name__} : {e!r}")
     return interne
+
 
 class Serveur:
     def __init__(self):
@@ -36,15 +39,39 @@ class Serveur:
         self.partage = False          # True = on controle le PC client
         self.sock = None
         self.verrou = threading.Lock()
-        self.dernier = None           # derniere position locale de la souris
+        self.dernier = None           # reference pour les deltas souris
         self.cw = self.ch = None      # taille de l'ecran du client
         self.clavier_actif = None     # listener clavier courant
-        self.dernier_ctrl = None       # horodatage du dernier Ctrl gauche (double-Ctrl = retour)
+        self.dernier_ctrl = None       # horodatage du dernier Ctrl (double-Ctrl = retour)
+
+        # point fixe ou le curseur reste epingle pendant le partage
+        self.ancre = (self.sw - BORD - 2, self.sh // 2)
+
+        # file des deplacements de curseur : pynput interdit de bouger la souris
+        # depuis l'interieur d'un callback de listener (crochet bas niveau),
+        # donc un thread dedie applique les positions.
+        self.file_positions = queue.Queue()
 
         self.souris = mouse.Controller()
         self.clavier = keyboard.Controller()
-        print(f"SourisHop serveur v3 -> {self.ip_client}:{self.port}")
+        print(f"SourisHop serveur {VERSION} -> {self.ip_client}:{self.port}")
         print(f"Ecran local : {self.sw}x{self.sh}. Ctrl+C pour quitter.")
+
+    # ---------- thread dedie aux deplacements de curseur ----------
+
+    def deplacer(self, pos, maj_dernier=False):
+        """Demande un deplacement du curseur (jamais depuis un callback)."""
+        self.file_positions.put((pos, maj_dernier))
+
+    def travailleur_positions(self):
+        while True:
+            pos, maj = self.file_positions.get()
+            try:
+                self.souris.position = pos
+                if maj:
+                    self.dernier = pos
+            except Exception as e:
+                print(f"!! deplacement curseur : {e!r}")
 
     # ---------- reseau ----------
 
@@ -107,8 +134,8 @@ class Serveur:
             print("!! impossible d'entrer en partage : client non connecte")
             return
         self.partage = True
-        self.dernier = (self.sw - BORD, y)
-        self.souris.position = (self.sw - BORD, y)   # on epingle le curseur au bord
+        self.dernier = self.ancre
+        self.deplacer(self.ancre, maj_dernier=False)
         self.ecouter_clavier(suppress=True)         # les touches partent chez le client
         self.envoyer({"t": "go"})
         print("-> controle du client")
@@ -119,9 +146,9 @@ class Serveur:
         self.partage = False
         self.envoyer({"t": "stop"})
         self.ecouter_clavier(suppress=False)
-        # on rend le curseur un peu a l'interieur de l'ecran pour ne pas re-declencher
-        y = self.dernier[1] if self.dernier else self.sh // 2
-        self.souris.position = (self.sw - BORD - 12, y)
+        # curseur un peu a l'interieur de l'ecran pour ne pas re-declencher le bord
+        y = self.sh // 2
+        self.deplacer((self.sw - BORD - 12, y))
         print("<- retour sur le serveur")
 
     def ecouter_clavier(self, suppress):
@@ -145,16 +172,14 @@ class Serveur:
     def souris_move(self, x, y, *reste):
         injecte = bool(reste) and reste[0]
         if injecte:
-            return  # notre propre epingle ne compte pas comme mouvement
+            return  # nos propres deplacements ne comptent pas comme mouvement
         if self.partage:
             if self.dernier is None:
-                self.dernier = (x, y)
-                return
+                self.dernier = self.ancre
             dx, dy = x - self.dernier[0], y - self.dernier[1]
-            self.dernier = (x, y)
-            # on re-epingle systematiquement : le curseur local glisse
-            # verticalement au bord mais ne peut plus revenir dans l'ecran
-            self.souris.position = (self.sw - BORD, y)
+            # re-epingle systematiquement : le curseur local ne bouge pas,
+            # la souris pilote uniquement le PC client
+            self.deplacer(self.ancre, maj_dernier=True)
             if dx or dy:
                 kx = self.cw / self.sw if self.cw else 1.0
                 ky = self.ch / self.sh if self.ch else 1.0
@@ -192,7 +217,7 @@ class Serveur:
         if cle in (keyboard.Key.ctrl_l, keyboard.Key.ctrl, keyboard.Key.ctrl_r):
             maintenant = time.monotonic()
             if (self.dernier_ctrl is not None
-                    and maintenant - self.dernier_ctrl < 0.35):
+                    and maintenant - self.dernier_ctrl < 0.45):
                 self.dernier_ctrl = None
                 print("(ctrl x2)")
                 self.quitter_partage()   # double-Ctrl : retour maison, reseau ou pas
@@ -214,6 +239,7 @@ class Serveur:
 
 def main():
     srv = Serveur()
+    threading.Thread(target=srv.travailleur_positions, daemon=True).start()
     with mouse.Listener(on_move=securiser(srv.souris_move),
                         on_click=securiser(srv.souris_click),
                         on_scroll=securiser(srv.souris_scroll)):
@@ -223,7 +249,7 @@ def main():
             while True:
                 threading.Event().wait(1)
         except KeyboardInterrupt:
-            print("\nSourisHop serveur arrete.")
+            print(f"\nSourisHop serveur {VERSION} arrete.")
 
 
 if __name__ == "__main__":
